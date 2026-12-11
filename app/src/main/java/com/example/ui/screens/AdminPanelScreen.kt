@@ -23,12 +23,17 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Replay
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -43,11 +48,14 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -84,8 +92,19 @@ import com.example.ui.theme.PriceRed
 @Composable
 fun AdminPanelScreen(
     uiState: TokenPayUiState,
+    snackbarHostState: SnackbarHostState,
     onBack: () -> Unit,
     onCreateOrder: (channel: String, amountInr: Double, rewardPercent: Double, flatBonus: Double, walletProvider: String) -> Unit,
+    onUpdateOrder: (
+        order: MarketOrderEntity,
+        channel: String,
+        amountInr: Double,
+        rewardPercent: Double,
+        flatBonus: Double,
+        walletProvider: String,
+        isCompleted: Boolean
+    ) -> Unit,
+    onToggleOrderStatus: (MarketOrderEntity) -> Unit,
     onDeleteOrder: (Int) -> Unit,
     onActivateUpi: (UpiAccountEntity) -> Unit,
     onToggleUpiSelling: (UpiAccountEntity) -> Unit,
@@ -94,19 +113,24 @@ fun AdminPanelScreen(
     onPublishNews: (title: String, summary: String, category: String) -> Unit,
     onDeleteNews: (Int) -> Unit,
     onUpdateRewardRate: (Double) -> Unit,
-    onSetTokenBalance: (Double) -> Unit
+    onSetTokenBalance: (Double) -> Unit,
+    onUpdateReceiveUpiId: (String) -> Unit,
+    onUpdateAdminCredentials: (currentPassword: String, newAdminId: String, newPassword: String) -> Unit,
+    onLockAdmin: () -> Unit
 ) {
     BackHandler(onBack = onBack)
 
-    var selectedTab by remember { mutableIntStateOf(0) }
-    val tabs = listOf("Overview", "Orders", "UPI & Users", "Support")
+    var selectedTab by remember { mutableIntStateOf(1) }
+    val tabs = listOf("Overview", "Manage Orders", "UPI & Users", "Support")
 
     var showCreateOrderSheet by remember { mutableStateOf(false) }
+    var editingOrder by remember { mutableStateOf<MarketOrderEntity?>(null) }
     var showPublishNewsSheet by remember { mutableStateOf(false) }
 
     Scaffold(
         contentWindowInsets = WindowInsets.safeDrawing,
         containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = {
@@ -141,6 +165,18 @@ fun AdminPanelScreen(
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                             contentDescription = "Back to App",
+                            tint = Color.White
+                        )
+                    }
+                },
+                actions = {
+                    IconButton(
+                        onClick = onLockAdmin,
+                        modifier = Modifier.testTag("admin_lock_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Lock,
+                            contentDescription = "Lock Admin Panel",
                             tint = Color.White
                         )
                     }
@@ -182,12 +218,16 @@ fun AdminPanelScreen(
                         onOpenUpi = { selectedTab = 2 },
                         onOpenSupport = { selectedTab = 3 },
                         onUpdateRewardRate = onUpdateRewardRate,
-                        onSetTokenBalance = onSetTokenBalance
+                        onSetTokenBalance = onSetTokenBalance,
+                        onUpdateReceiveUpiId = onUpdateReceiveUpiId,
+                        onUpdateAdminCredentials = onUpdateAdminCredentials
                     )
 
                     1 -> AdminOrdersTab(
                         orders = uiState.allOrders,
                         onOpenCreateOrder = { showCreateOrderSheet = true },
+                        onEditOrder = { editingOrder = it },
+                        onToggleOrderStatus = onToggleOrderStatus,
                         onDeleteOrder = onDeleteOrder
                     )
 
@@ -354,6 +394,111 @@ fun AdminPanelScreen(
             }
         }
     }
+    editingOrder?.let { order ->
+        var channel by remember(order.id) { mutableStateOf(order.channel) }
+        var amountText by remember(order.id) { mutableStateOf(order.amountInr.toInt().toString()) }
+        var rewardPctText by remember(order.id) { mutableStateOf(order.rewardPercent.toString()) }
+        var flatBonusText by remember(order.id) { mutableStateOf(order.flatBonus.toInt().toString()) }
+        var walletText by remember(order.id) { mutableStateOf(order.walletProvider) }
+        var isCompleted by remember(order.id) { mutableStateOf(order.isCompleted) }
+
+        ModalBottomSheet(onDismissRequest = { editingOrder = null }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = "Edit Order #${order.orderNo}",
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("UPI", "USDT").forEach { ch ->
+                        FilterChip(
+                            selected = channel == ch,
+                            onClick = { channel = ch },
+                            label = { Text(ch) }
+                        )
+                    }
+                }
+                OutlinedTextField(
+                    value = amountText,
+                    onValueChange = { amountText = it.filter(Char::isDigit) },
+                    label = { Text("Price (₹)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = rewardPctText,
+                        onValueChange = { rewardPctText = it.filter { c -> c.isDigit() || c == '.' } },
+                        label = { Text("Reward %") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = flatBonusText,
+                        onValueChange = { flatBonusText = it.filter(Char::isDigit) },
+                        label = { Text("Flat Bonus (₹)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                OutlinedTextField(
+                    value = walletText,
+                    onValueChange = { walletText = it },
+                    label = { Text("Wallet Provider") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (isCompleted) "Status: Completed" else "Status: Active",
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)
+                    )
+                    Switch(
+                        checked = isCompleted,
+                        onCheckedChange = { isCompleted = it }
+                    )
+                }
+                Button(
+                    onClick = {
+                        val amt = amountText.toDoubleOrNull() ?: order.amountInr
+                        val pct = rewardPctText.toDoubleOrNull() ?: order.rewardPercent
+                        val bonus = flatBonusText.toDoubleOrNull() ?: order.flatBonus
+                        if (amt >= 100.0) {
+                            onUpdateOrder(
+                                order,
+                                channel,
+                                amt,
+                                pct,
+                                bonus,
+                                walletText.ifBlank { order.walletProvider },
+                                isCompleted
+                            )
+                            editingOrder = null
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("admin_save_order_button")
+                ) {
+                    Text("Save Order Changes")
+                }
+                Spacer(modifier = Modifier.height(16.dp))
+            }
+        }
+    }
 }
 
 @Composable
@@ -363,7 +508,9 @@ private fun AdminOverviewTab(
     onOpenUpi: () -> Unit,
     onOpenSupport: () -> Unit,
     onUpdateRewardRate: (Double) -> Unit,
-    onSetTokenBalance: (Double) -> Unit
+    onSetTokenBalance: (Double) -> Unit,
+    onUpdateReceiveUpiId: (String) -> Unit,
+    onUpdateAdminCredentials: (currentPassword: String, newAdminId: String, newPassword: String) -> Unit
 ) {
     val activeOrders = uiState.orders.size
     val pendingUpis = uiState.upiAccounts.count { it.status != "ACTIVE" }
@@ -376,6 +523,12 @@ private fun AdminOverviewTab(
     var rewardInput by remember(uiState.profile.rewardRatePercent) {
         mutableStateOf(uiState.profile.rewardRatePercent.toInt().toString())
     }
+    var receiveUpiInput by remember(uiState.profile.receiveUpiId) {
+        mutableStateOf(uiState.profile.receiveUpiId)
+    }
+    var currentAdminPass by remember { mutableStateOf("") }
+    var newAdminId by remember(uiState.profile.adminId) { mutableStateOf(uiState.profile.adminId) }
+    var newAdminPass by remember { mutableStateOf("") }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -485,6 +638,75 @@ private fun AdminOverviewTab(
                             Text("Save %")
                         }
                     }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedTextField(
+                            value = receiveUpiInput,
+                            onValueChange = { receiveUpiInput = it.trim() },
+                            label = { Text("Order Receive UPI ID") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Button(
+                            onClick = { onUpdateReceiveUpiId(receiveUpiInput) },
+                            modifier = Modifier.height(50.dp)
+                        ) {
+                            Text("Save UPI")
+                        }
+                    }
+                }
+            }
+        }
+
+        // Admin Security Credentials Card
+        item {
+            Card(
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "Admin Security (ID: ${uiState.profile.adminId})",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                    )
+                    OutlinedTextField(
+                        value = currentAdminPass,
+                        onValueChange = { currentAdminPass = it },
+                        label = { Text("Current Admin Password") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = newAdminId,
+                        onValueChange = { newAdminId = it },
+                        label = { Text("Admin ID") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = newAdminPass,
+                        onValueChange = { newAdminPass = it },
+                        label = { Text("New Admin Password (min 6 chars)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Button(
+                        onClick = {
+                            onUpdateAdminCredentials(currentAdminPass, newAdminId, newAdminPass)
+                            currentAdminPass = ""
+                            newAdminPass = ""
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Update Admin Credentials")
+                    }
                 }
             }
         }
@@ -582,8 +804,32 @@ private fun AdminKpiCard(
 private fun AdminOrdersTab(
     orders: List<MarketOrderEntity>,
     onOpenCreateOrder: () -> Unit,
+    onEditOrder: (MarketOrderEntity) -> Unit,
+    onToggleOrderStatus: (MarketOrderEntity) -> Unit,
     onDeleteOrder: (Int) -> Unit
 ) {
+    var statusFilter by remember { mutableStateOf("All") }
+    var searchQuery by remember { mutableStateOf("") }
+
+    val activeCount = remember(orders) { orders.count { !it.isCompleted } }
+    val completedCount = remember(orders) { orders.count { it.isCompleted } }
+
+    val filteredOrders = remember(orders, statusFilter, searchQuery) {
+        orders.filter { order ->
+            val matchesStatus = when (statusFilter) {
+                "Active" -> !order.isCompleted
+                "Completed" -> order.isCompleted
+                else -> true
+            }
+            val q = searchQuery.trim()
+            val matchesQuery = q.isEmpty() ||
+                order.orderNo.contains(q, ignoreCase = true) ||
+                order.walletProvider.contains(q, ignoreCase = true) ||
+                order.channel.contains(q, ignoreCase = true)
+            matchesStatus && matchesQuery
+        }
+    }
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
@@ -604,25 +850,78 @@ private fun AdminOrdersTab(
             }
         }
 
-        items(orders, key = { it.id }) { order ->
-            Card(
-                shape = RoundedCornerShape(14.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-            ) {
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = { Text("Search order no, channel or wallet") },
+                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("admin_order_search")
+                )
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(14.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                    FilterChip(
+                        selected = statusFilter == "All",
+                        onClick = { statusFilter = "All" },
+                        label = { Text("All (${orders.size})") }
+                    )
+                    FilterChip(
+                        selected = statusFilter == "Active",
+                        onClick = { statusFilter = "Active" },
+                        label = { Text("Active ($activeCount)") }
+                    )
+                    FilterChip(
+                        selected = statusFilter == "Completed",
+                        onClick = { statusFilter = "Completed" },
+                        label = { Text("Completed ($completedCount)") }
+                    )
+                }
+            }
+        }
+
+        if (filteredOrders.isEmpty()) {
+            item {
+                Card(
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                ) {
+                    Text(
+                        text = "No matching orders found.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(16.dp)
+                    )
+                }
+            }
+        } else {
+            items(filteredOrders, key = { it.id }) { order ->
+                Card(
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             Text(
                                 text = "${order.channel} • ₹${formatCurrencyInt(order.amountInr)}",
                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
                             )
-                            Spacer(modifier = Modifier.width(8.dp))
                             Surface(
                                 shape = RoundedCornerShape(6.dp),
                                 color = if (order.isCompleted) MaterialTheme.colorScheme.surfaceVariant else EmeraldSoft
@@ -631,27 +930,67 @@ private fun AdminOrdersTab(
                                     text = if (order.isCompleted) "Completed" else "Active",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = if (order.isCompleted) MaterialTheme.colorScheme.onSurfaceVariant else EmeraldGreen,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                 )
                             }
                         }
+
                         Text(
                             text = "No: ${order.orderNo} (${order.walletProvider})",
                             style = MaterialTheme.typography.bodyMedium.copy(fontFamily = JetBrainsMono),
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
-                            text = "Total: ${formatDecimal(order.totalTokens)} Tokens",
+                            text = "Reward: ${order.rewardPercent.toInt()}% + ₹${order.flatBonus.toInt()} • Total: ${formatDecimal(order.totalTokens)} Tokens",
                             style = MaterialTheme.typography.labelMedium,
                             color = BrandBlue
                         )
-                    }
-                    IconButton(onClick = { onDeleteOrder(order.id) }) {
-                        Icon(
-                            imageVector = Icons.Rounded.DeleteOutline,
-                            contentDescription = "Delete Order",
-                            tint = PriceRed
-                        )
+
+                        HorizontalDivider()
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            OutlinedButton(
+                                onClick = { onToggleOrderStatus(order) },
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    imageVector = if (order.isCompleted) Icons.Rounded.Replay else Icons.Rounded.CheckCircle,
+                                    contentDescription = null,
+                                    tint = if (order.isCompleted) AmberGold else EmeraldGreen,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(if (order.isCompleted) "Reopen" else "Complete")
+                            }
+
+                            OutlinedButton(
+                                onClick = { onEditOrder(order) },
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Edit,
+                                    contentDescription = "Edit Order",
+                                    tint = BrandBlue,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Edit")
+                            }
+
+                            IconButton(onClick = { onDeleteOrder(order.id) }) {
+                                Icon(
+                                    imageVector = Icons.Rounded.DeleteOutline,
+                                    contentDescription = "Delete Order",
+                                    tint = PriceRed
+                                )
+                            }
+                        }
                     }
                 }
             }

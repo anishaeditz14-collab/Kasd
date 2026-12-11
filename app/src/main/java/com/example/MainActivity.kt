@@ -65,6 +65,7 @@ import com.example.ui.AppTab
 import com.example.ui.HistoryFilter
 import com.example.ui.TokenPayViewModel
 import com.example.ui.formatCurrencyInt
+import com.example.ui.screens.AdminAuthScreen
 import com.example.ui.screens.AdminPanelScreen
 import com.example.ui.screens.BankCardsSheet
 import com.example.ui.screens.BuyScreen
@@ -129,25 +130,53 @@ fun TokenPayApp(viewModel: TokenPayViewModel = viewModel()) {
         return
     }
 
+    val isAdminUnlocked by viewModel.isAdminUnlocked.collectAsStateWithLifecycle()
+    val adminAuthError by viewModel.adminAuthError.collectAsStateWithLifecycle()
     var showAdminPanel by remember { mutableStateOf(false) }
 
     if (showAdminPanel) {
-        AdminPanelScreen(
-            uiState = uiState,
-            onBack = { showAdminPanel = false },
-            onCreateOrder = { ch, amt, pct, bonus, wallet ->
-                viewModel.adminCreateOrder(ch, amt, pct, bonus, wallet)
-            },
-            onDeleteOrder = { viewModel.adminDeleteOrder(it) },
-            onActivateUpi = { viewModel.activateUpiAccount(it) },
-            onToggleUpiSelling = { viewModel.toggleUpiSelling(it) },
-            onDeleteUpi = { viewModel.deleteUpiAccount(it) },
-            onResolveTicket = { viewModel.adminResolveTicket(it) },
-            onPublishNews = { title, summary, cat -> viewModel.adminPublishNews(title, summary, cat) },
-            onDeleteNews = { viewModel.adminDeleteNews(it) },
-            onUpdateRewardRate = { viewModel.adminUpdateRewardRate(it) },
-            onSetTokenBalance = { viewModel.adminSetTokenBalance(it) }
-        )
+        if (!isAdminUnlocked) {
+            AdminAuthScreen(
+                isAdminConfigured = uiState.profile.isAdminConfigured,
+                authError = adminAuthError,
+                onClearError = { viewModel.clearAdminAuthError() },
+                onCreateAdmin = { id, pass -> viewModel.createAdminCredentials(id, pass) },
+                onLoginAdmin = { id, pass -> viewModel.loginAdmin(id, pass) },
+                onBack = {
+                    viewModel.clearAdminAuthError()
+                    showAdminPanel = false
+                }
+            )
+        } else {
+            AdminPanelScreen(
+                uiState = uiState,
+                snackbarHostState = snackbarHostState,
+                onBack = { showAdminPanel = false },
+                onCreateOrder = { ch, amt, pct, bonus, wallet ->
+                    viewModel.adminCreateOrder(ch, amt, pct, bonus, wallet)
+                },
+                onUpdateOrder = { order, ch, amt, pct, bonus, wallet, completed ->
+                    viewModel.adminUpdateOrder(order, ch, amt, pct, bonus, wallet, completed)
+                },
+                onToggleOrderStatus = { viewModel.adminToggleOrderStatus(it) },
+                onDeleteOrder = { viewModel.adminDeleteOrder(it) },
+                onActivateUpi = { viewModel.activateUpiAccount(it) },
+                onToggleUpiSelling = { viewModel.toggleUpiSelling(it) },
+                onDeleteUpi = { viewModel.deleteUpiAccount(it) },
+                onResolveTicket = { viewModel.adminResolveTicket(it) },
+                onPublishNews = { title, summary, cat -> viewModel.adminPublishNews(title, summary, cat) },
+                onDeleteNews = { viewModel.adminDeleteNews(it) },
+                onUpdateRewardRate = { viewModel.adminUpdateRewardRate(it) },
+                onSetTokenBalance = { viewModel.adminSetTokenBalance(it) },
+                onUpdateReceiveUpiId = { viewModel.adminUpdateReceiveUpiId(it) },
+                onUpdateAdminCredentials = { cur, newId, newPass ->
+                    viewModel.updateAdminCredentials(cur, newId, newPass)
+                },
+                onLockAdmin = {
+                    viewModel.lockAdminPanel()
+                }
+            )
+        }
         return
     }
 
@@ -313,6 +342,7 @@ fun TokenPayApp(viewModel: TokenPayViewModel = viewModel()) {
 
                         AppTab.Buy -> BuyScreen(
                             orders = uiState.orders,
+                            receiveUpiId = uiState.profile.receiveUpiId,
                             onBuyOrder = { order, payment -> viewModel.buyOrder(order, payment) },
                             onCreateOrder = { amt, ch, wallet -> viewModel.createSellOrder(amt, ch, wallet) },
                             onRefreshOrders = { viewModel.refreshOrders() }

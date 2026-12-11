@@ -54,6 +54,12 @@ class TokenPayViewModel @JvmOverloads constructor(
     private val _snackbarMessage = MutableStateFlow<String?>(null)
     val snackbarMessage: StateFlow<String?> = _snackbarMessage
 
+    private val _isAdminUnlocked = MutableStateFlow(false)
+    val isAdminUnlocked: StateFlow<Boolean> = _isAdminUnlocked
+
+    private val _adminAuthError = MutableStateFlow<String?>(null)
+    val adminAuthError: StateFlow<String?> = _adminAuthError
+
     private val _isReady = MutableStateFlow(false)
 
     val uiState: StateFlow<TokenPayUiState> = combine(
@@ -261,6 +267,40 @@ class TokenPayViewModel @JvmOverloads constructor(
         }
     }
 
+    fun adminUpdateOrder(
+        order: MarketOrderEntity,
+        channel: String,
+        amountInr: Double,
+        rewardPercent: Double,
+        flatBonus: Double,
+        walletProvider: String,
+        isCompleted: Boolean
+    ) {
+        viewModelScope.launch {
+            repository.adminUpdateOrder(
+                order = order,
+                channel = channel,
+                amountInr = amountInr,
+                rewardPercent = rewardPercent,
+                flatBonus = flatBonus,
+                walletProvider = walletProvider,
+                isCompleted = isCompleted
+            )
+            _snackbarMessage.value = "Order #${order.orderNo} updated"
+        }
+    }
+
+    fun adminToggleOrderStatus(order: MarketOrderEntity) {
+        viewModelScope.launch {
+            repository.adminToggleOrderStatus(order)
+            _snackbarMessage.value = if (!order.isCompleted) {
+                "Order #${order.orderNo} marked Completed"
+            } else {
+                "Order #${order.orderNo} reopened as Active"
+            }
+        }
+    }
+
     fun adminResolveTicket(ticket: SupportTicketEntity) {
         viewModelScope.launch {
             repository.adminResolveTicket(ticket)
@@ -294,5 +334,74 @@ class TokenPayViewModel @JvmOverloads constructor(
             repository.adminSetTokenBalance(newBalance)
             _snackbarMessage.value = "Wallet balance set to ${formatDecimal(newBalance)}"
         }
+    }
+
+    fun adminUpdateReceiveUpiId(upiId: String) {
+        val cleaned = upiId.trim()
+        if (!cleaned.contains("@")) {
+            _snackbarMessage.value = "Enter a valid UPI ID (e.g. name@fam)"
+            return
+        }
+        viewModelScope.launch {
+            repository.adminUpdateReceiveUpiId(cleaned)
+            _snackbarMessage.value = "Payment Receive UPI updated to $cleaned"
+        }
+    }
+
+    fun clearAdminAuthError() {
+        _adminAuthError.value = null
+    }
+
+    fun createAdminCredentials(adminId: String, password: String) {
+        val trimmedId = adminId.trim()
+        if (trimmedId.length < 3) {
+            _adminAuthError.value = "Admin ID must be at least 3 characters."
+            return
+        }
+        if (password.length < 6) {
+            _adminAuthError.value = "Admin password must be at least 6 characters."
+            return
+        }
+        viewModelScope.launch {
+            repository.saveAdminCredentials(trimmedId, password)
+            _adminAuthError.value = null
+            _isAdminUnlocked.value = true
+            _snackbarMessage.value = "Admin ID '$trimmedId' created"
+        }
+    }
+
+    fun loginAdmin(adminId: String, password: String) {
+        viewModelScope.launch {
+            val ok = repository.verifyAdminCredentials(adminId, password)
+            if (ok) {
+                _adminAuthError.value = null
+                _isAdminUnlocked.value = true
+            } else {
+                _adminAuthError.value = "Invalid Admin ID or password."
+            }
+        }
+    }
+
+    fun updateAdminCredentials(currentPassword: String, newAdminId: String, newPassword: String) {
+        val currentId = uiState.value.profile.adminId
+        val trimmedNewId = newAdminId.trim().ifBlank { currentId }
+        if (trimmedNewId.length < 3 || newPassword.length < 6) {
+            _snackbarMessage.value = "Admin ID (3+ chars) and new password (6+ chars) required"
+            return
+        }
+        viewModelScope.launch {
+            val verified = repository.verifyAdminCredentials(currentId, currentPassword)
+            if (!verified) {
+                _snackbarMessage.value = "Current admin password is incorrect"
+                return@launch
+            }
+            repository.saveAdminCredentials(trimmedNewId, newPassword)
+            _snackbarMessage.value = "Admin ID & password updated"
+        }
+    }
+
+    fun lockAdminPanel() {
+        _isAdminUnlocked.value = false
+        _adminAuthError.value = null
     }
 }

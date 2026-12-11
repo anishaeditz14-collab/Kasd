@@ -8,7 +8,10 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import java.security.MessageDigest
+import java.security.SecureRandom
 
 private val Context.dataStore by preferencesDataStore(name = "tokenpay_user_prefs")
 
@@ -28,7 +31,10 @@ data class UserProfileState(
     val todayDirectBuy: Double = 0.0,
     val todayDirectUsdt: Double = 0.0,
     val yesterdayTeamCommission: Double = 0.0,
-    val todayTeamCommission: Double = 0.0
+    val todayTeamCommission: Double = 0.0,
+    val receiveUpiId: String = "rajuearinghelp@fam",
+    val adminId: String = "",
+    val isAdminConfigured: Boolean = false
 )
 
 class UserPreferencesRepository(private val context: Context) {
@@ -49,6 +55,9 @@ class UserPreferencesRepository(private val context: Context) {
         val TODAY_DIRECT_USDT = doublePreferencesKey("today_direct_usdt")
         val YESTERDAY_TEAM_COMMISSION = doublePreferencesKey("yesterday_team_commission")
         val TODAY_TEAM_COMMISSION = doublePreferencesKey("today_team_commission")
+        val RECEIVE_UPI_ID = stringPreferencesKey("receive_upi_id")
+        val ADMIN_ID = stringPreferencesKey("admin_id")
+        val ADMIN_PASSWORD_HASH = stringPreferencesKey("admin_password_hash")
     }
 
     val profileFlow: Flow<UserProfileState> = context.dataStore.data.map { prefs ->
@@ -68,7 +77,10 @@ class UserPreferencesRepository(private val context: Context) {
             todayDirectBuy = prefs[Keys.TODAY_DIRECT_BUY] ?: 0.0,
             todayDirectUsdt = prefs[Keys.TODAY_DIRECT_USDT] ?: 0.0,
             yesterdayTeamCommission = prefs[Keys.YESTERDAY_TEAM_COMMISSION] ?: 0.0,
-            todayTeamCommission = prefs[Keys.TODAY_TEAM_COMMISSION] ?: 0.0
+            todayTeamCommission = prefs[Keys.TODAY_TEAM_COMMISSION] ?: 0.0,
+            receiveUpiId = prefs[Keys.RECEIVE_UPI_ID] ?: "rajuearinghelp@fam",
+            adminId = prefs[Keys.ADMIN_ID] ?: "",
+            isAdminConfigured = !(prefs[Keys.ADMIN_ID].isNullOrBlank() || prefs[Keys.ADMIN_PASSWORD_HASH].isNullOrBlank())
         )
     }
 
@@ -163,5 +175,39 @@ class UserPreferencesRepository(private val context: Context) {
         context.dataStore.edit { prefs ->
             prefs[Keys.TOKEN_BALANCE] = newBalance.coerceAtLeast(0.0)
         }
+    }
+
+    suspend fun updateReceiveUpiId(upiId: String) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.RECEIVE_UPI_ID] = upiId.trim()
+        }
+    }
+
+    suspend fun saveAdminCredentials(adminId: String, password: String) {
+        val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
+        val saltHex = salt.joinToString("") { "%02x".format(it) }
+        val hashHex = sha256Hex("$saltHex:$password")
+        context.dataStore.edit { prefs ->
+            prefs[Keys.ADMIN_ID] = adminId.trim()
+            prefs[Keys.ADMIN_PASSWORD_HASH] = "$saltHex:$hashHex"
+        }
+    }
+
+    suspend fun verifyAdminCredentials(adminId: String, password: String): Boolean {
+        val prefs = context.dataStore.data.first()
+        val storedId = prefs[Keys.ADMIN_ID] ?: return false
+        val storedSaltedHash = prefs[Keys.ADMIN_PASSWORD_HASH] ?: return false
+        val parts = storedSaltedHash.split(":", limit = 2)
+        if (parts.size != 2 || storedId != adminId.trim()) return false
+        val computedHash = sha256Hex("${parts[0]}:$password")
+        return MessageDigest.isEqual(
+            computedHash.toByteArray(Charsets.UTF_8),
+            parts[1].toByteArray(Charsets.UTF_8)
+        )
+    }
+
+    private fun sha256Hex(input: String): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest(input.toByteArray(Charsets.UTF_8))
+        return digest.joinToString("") { "%02x".format(it) }
     }
 }

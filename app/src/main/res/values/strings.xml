@@ -19,4 +19,14 @@
     <string name="brand_logo_cd">TokenPay Brand Emblem</string>
     <string name="promo_banner_cd">Promotional Announcement Banner</string>
     <string name="wallet_bg_cd">Wallet Card Texture</string>
+    <string name="payment_receive_upi_id">rajuearinghelp@fam</string>
+    <string name="payment_qr_title">Payment Receive QR</string>
+    <string name="payment_qr_subtitle">Scan QR or pay to UPI ID below to complete this order</string>
+    <string name="payment_qr_cd">UPI Payment Receive QR Code</string>
+    <string name="copy_upi_id">Copy UPI</string>
+    <string name="upi_copied">Copied</string>
+    <string name="login_send_otp">Send OTP</string>
+    <string name="login_verify_otp">Verify OTP &amp; Login</string>
+    <string name="login_otp_hint">Enter 6-digit OTP</string>
+    <string name="login_otp_demo_label">On-device Demo OTP (No SMS):</string>
 </resources>

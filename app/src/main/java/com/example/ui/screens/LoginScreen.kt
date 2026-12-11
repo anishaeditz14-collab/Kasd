@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -24,6 +25,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.PhoneAndroid
+import androidx.compose.material.icons.outlined.Pin
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -41,7 +43,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -61,7 +65,11 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.ui.theme.BrandBlue
 import com.example.ui.theme.EmeraldGreen
+import com.example.ui.theme.JetBrainsMono
+import kotlinx.coroutines.delay
+import kotlin.random.Random
 
 @Composable
 fun LoginScreen(
@@ -77,6 +85,24 @@ fun LoginScreen(
     var agreedPrivacy by remember { mutableStateOf(true) }
     var passwordVisible by remember { mutableStateOf(false) }
     var errorText by remember { mutableStateOf<String?>(null) }
+
+    var otpRequested by remember { mutableStateOf(false) }
+    var generatedOtp by remember { mutableStateOf("") }
+    var otpInput by remember { mutableStateOf("") }
+    var resendSeconds by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(resendSeconds) {
+        if (resendSeconds > 0) {
+            delay(1000L)
+            resendSeconds -= 1
+        }
+    }
+
+    BackHandler(enabled = otpRequested) {
+        otpRequested = false
+        otpInput = ""
+        errorText = null
+    }
 
     var showPrivacyDialog by remember { mutableStateOf(false) }
     var showForgotDialog by remember { mutableStateOf(false) }
@@ -128,112 +154,220 @@ fun LoginScreen(
 
             Spacer(modifier = Modifier.height(32.dp))
 
-            // Phone Input Pill
-            TextField(
-                value = phone,
-                onValueChange = {
-                    if (it.length <= 15) {
-                        phone = it.filter { ch -> ch.isDigit() }
-                        errorText = null
-                    }
-                },
-                placeholder = { Text(stringResource(R.string.login_phone_hint)) },
-                leadingIcon = {
-                    Icon(
-                        imageVector = Icons.Outlined.PhoneAndroid,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                shape = RoundedCornerShape(16.dp),
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    focusedIndicatorColor = Color.Transparent,
-                    unfocusedIndicatorColor = Color.Transparent
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("login_phone_input")
-            )
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            // Password Input Pill
-            TextField(
-                value = password,
-                onValueChange = {
-                    password = it
-                    errorText = null
-                },
-                placeholder = { Text(stringResource(R.string.login_password_hint)) },
-                leadingIcon = {
-                    Icon(
-                        imageVector = Icons.Outlined.Lock,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                },
-                trailingIcon = {
-                    IconButton(onClick = { passwordVisible = !passwordVisible }) {
+            if (!otpRequested) {
+                // Phone Input Pill
+                TextField(
+                    value = phone,
+                    onValueChange = {
+                        if (it.length <= 15) {
+                            phone = it.filter { ch -> ch.isDigit() }
+                            errorText = null
+                        }
+                    },
+                    placeholder = { Text(stringResource(R.string.login_phone_hint)) },
+                    leadingIcon = {
                         Icon(
-                            imageVector = if (passwordVisible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
-                            contentDescription = if (passwordVisible) "Hide password" else "Show password",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            imageVector = Icons.Outlined.PhoneAndroid,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = TextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        focusedIndicatorColor = Color.Transparent,
+                        unfocusedIndicatorColor = Color.Transparent
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("login_phone_input")
+                )
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                // Password Input Pill
+                TextField(
+                    value = password,
+                    onValueChange = {
+                        password = it
+                        errorText = null
+                    },
+                    placeholder = { Text(stringResource(R.string.login_password_hint)) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Outlined.Lock,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    },
+                    trailingIcon = {
+                        IconButton(onClick = { passwordVisible = !passwordVisible }) {
+                            Icon(
+                                imageVector = if (passwordVisible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                                contentDescription = if (passwordVisible) "Hide password" else "Show password",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    },
+                    visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = TextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        focusedIndicatorColor = Color.Transparent,
+                        unfocusedIndicatorColor = Color.Transparent
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("login_password_input")
+                )
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                // Save Password & Forgot Password Row
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { savePassword = !savePassword }
+                            .padding(vertical = 8.dp, horizontal = 4.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (savePassword) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+                            contentDescription = stringResource(R.string.login_save_password),
+                            tint = if (savePassword) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.size(8.dp))
+                        Text(
+                            text = stringResource(R.string.login_save_password),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.primary
                         )
                     }
-                },
-                visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                shape = RoundedCornerShape(16.dp),
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    focusedIndicatorColor = Color.Transparent,
-                    unfocusedIndicatorColor = Color.Transparent
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("login_password_input")
-            )
 
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // Save Password & Forgot Password Row
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable { savePassword = !savePassword }
-                        .padding(vertical = 8.dp, horizontal = 4.dp)
+                    TextButton(onClick = { showForgotDialog = true }) {
+                        Text(
+                            text = stringResource(R.string.login_forgot_password),
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+            } else {
+                // OTP Verification Step
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Icon(
-                        imageVector = if (savePassword) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
-                        contentDescription = stringResource(R.string.login_save_password),
-                        tint = if (savePassword) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.size(8.dp))
-                    Text(
-                        text = stringResource(R.string.login_save_password),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.primary
-                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Phone: $phone",
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    fontFamily = JetBrainsMono,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            )
+                            Text(
+                                text = "${stringResource(R.string.login_otp_demo_label)} $generatedOtp",
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontFamily = JetBrainsMono,
+                                    fontWeight = FontWeight.Bold,
+                                    color = BrandBlue
+                                ),
+                                modifier = Modifier.testTag("login_demo_otp_text")
+                            )
+                        }
+                        TextButton(
+                            onClick = {
+                                otpInput = generatedOtp
+                                errorText = null
+                            }
+                        ) {
+                            Text("Fill")
+                        }
+                    }
                 }
 
-                TextButton(onClick = { showForgotDialog = true }) {
-                    Text(
-                        text = stringResource(R.string.login_forgot_password),
-                        color = MaterialTheme.colorScheme.primary
-                    )
+                Spacer(modifier = Modifier.height(14.dp))
+
+                TextField(
+                    value = otpInput,
+                    onValueChange = {
+                        if (it.length <= 6) {
+                            otpInput = it.filter { ch -> ch.isDigit() }
+                            errorText = null
+                        }
+                    },
+                    placeholder = { Text(stringResource(R.string.login_otp_hint)) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Outlined.Pin,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = TextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        focusedIndicatorColor = Color.Transparent,
+                        unfocusedIndicatorColor = Color.Transparent
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("login_otp_input")
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TextButton(
+                        onClick = {
+                            otpRequested = false
+                            otpInput = ""
+                            errorText = null
+                        }
+                    ) {
+                        Text("Change Number")
+                    }
+
+                    TextButton(
+                        enabled = resendSeconds == 0,
+                        onClick = {
+                            generatedOtp = Random.nextInt(100000, 1000000).toString()
+                            otpInput = ""
+                            resendSeconds = 30
+                            errorText = null
+                        }
+                    ) {
+                        Text(
+                            if (resendSeconds > 0) "Resend in ${resendSeconds}s" else "Resend OTP"
+                        )
+                    }
                 }
             }
 
@@ -250,11 +384,25 @@ fun LoginScreen(
 
             Button(
                 onClick = {
-                    when {
-                        phone.length < 8 -> errorText = "Please enter a valid phone number (at least 8 digits)."
-                        password.length < 4 -> errorText = "Please enter a password (at least 4 characters)."
-                        !agreedPrivacy -> errorText = "Please agree to the User Privacy Agreement."
-                        else -> onLogin(phone, password, savePassword)
+                    if (!otpRequested) {
+                        when {
+                            phone.length < 8 -> errorText = "Please enter a valid phone number (at least 8 digits)."
+                            password.length < 4 -> errorText = "Please enter a password (at least 4 characters)."
+                            !agreedPrivacy -> errorText = "Please agree to the User Privacy Agreement."
+                            else -> {
+                                generatedOtp = Random.nextInt(100000, 1000000).toString()
+                                otpInput = ""
+                                resendSeconds = 30
+                                otpRequested = true
+                                errorText = null
+                            }
+                        }
+                    } else {
+                        when {
+                            otpInput.length != 6 -> errorText = "Please enter the 6-digit OTP."
+                            otpInput != generatedOtp -> errorText = "Incorrect OTP. Please check the code and try again."
+                            else -> onLogin(phone, password, savePassword)
+                        }
                     }
                 },
                 shape = RoundedCornerShape(14.dp),
@@ -267,7 +415,7 @@ fun LoginScreen(
                     .testTag("login_button")
             ) {
                 Text(
-                    text = stringResource(R.string.login_button),
+                    text = stringResource(if (!otpRequested) R.string.login_send_otp else R.string.login_verify_otp),
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)
                 )
             }

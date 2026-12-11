@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -21,11 +22,15 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
@@ -57,14 +62,22 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.data.MarketOrderEntity
 import com.example.ui.formatCurrencyInt
 import com.example.ui.formatDecimal
 import com.example.ui.theme.BrandBlue
+import com.example.ui.theme.EmeraldGreen
 import com.example.ui.theme.JetBrainsMono
 import com.example.ui.theme.PriceRed
 
@@ -82,6 +95,7 @@ private enum class AmountRangeChip(val label: String, val min: Double?, val max:
 @Composable
 fun BuyScreen(
     orders: List<MarketOrderEntity>,
+    receiveUpiId: String = "rajuearinghelp@fam",
     onBuyOrder: (MarketOrderEntity, String) -> Unit,
     onCreateOrder: (amountInr: Double, channel: String, walletProvider: String) -> Unit,
     onRefreshOrders: () -> Unit
@@ -325,11 +339,20 @@ fun BuyScreen(
     }
 
     confirmingOrder?.let { order ->
-        var chosenPayment by remember(order.id) { mutableStateOf(order.walletProvider) }
+        val clipboardManager = LocalClipboardManager.current
+        val fallbackUpi = stringResource(R.string.payment_receive_upi_id)
+        val activeUpiId = receiveUpiId.ifBlank { fallbackUpi }
+        var chosenPayment by remember(order.id, activeUpiId) {
+            mutableStateOf("${order.walletProvider} ($activeUpiId)")
+        }
+        var utrNumber by remember(order.id) { mutableStateOf("") }
+        var upiCopied by remember(order.id) { mutableStateOf(false) }
+
         ModalBottomSheet(onDismissRequest = { confirmingOrder = null }) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = 20.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
@@ -343,6 +366,108 @@ fun BuyScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 HorizontalDivider()
+
+                // Payment Receive QR Card
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                    tonalElevation = 1.dp,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.QrCode2,
+                                contentDescription = null,
+                                tint = BrandBlue,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Text(
+                                text = stringResource(R.string.payment_qr_title),
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                color = BrandBlue
+                            )
+                        }
+                        Text(
+                            text = stringResource(R.string.payment_qr_subtitle),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center
+                        )
+
+                        Image(
+                            painter = painterResource(id = R.drawable.img_payment_qr),
+                            contentDescription = stringResource(R.string.payment_qr_cd),
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier
+                                .size(210.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                                .testTag("order_payment_qr_image")
+                        )
+
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            tonalElevation = 1.dp,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "UPI ID",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Text(
+                                        text = activeUpiId,
+                                        style = MaterialTheme.typography.bodyMedium.copy(
+                                            fontFamily = JetBrainsMono,
+                                            fontWeight = FontWeight.Bold
+                                        ),
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.testTag("order_payment_upi_text")
+                                    )
+                                }
+                                TextButton(
+                                    onClick = {
+                                        clipboardManager.setText(AnnotatedString(activeUpiId))
+                                        upiCopied = true
+                                    },
+                                    modifier = Modifier.testTag("copy_upi_id_button")
+                                ) {
+                                    Icon(
+                                        imageVector = if (upiCopied) Icons.Rounded.Check else Icons.Rounded.ContentCopy,
+                                        contentDescription = stringResource(R.string.copy_upi_id),
+                                        tint = if (upiCopied) EmeraldGreen else BrandBlue,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = stringResource(if (upiCopied) R.string.upi_copied else R.string.copy_upi_id),
+                                        color = if (upiCopied) EmeraldGreen else BrandBlue,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
@@ -384,9 +509,21 @@ fun BuyScreen(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
+                OutlinedTextField(
+                    value = utrNumber,
+                    onValueChange = { utrNumber = it.trim() },
+                    label = { Text("UTR / Payment Ref No. (Optional)") },
+                    placeholder = { Text("e.g. 12-digit UPI UTR") },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("utr_input")
+                )
                 Button(
                     onClick = {
-                        onBuyOrder(order, chosenPayment.ifBlank { order.walletProvider })
+                        val baseMethod = chosenPayment.ifBlank { "$activeUpiId (${order.walletProvider})" }
+                        val finalMethod = if (utrNumber.isNotBlank()) "$baseMethod • UTR:$utrNumber" else baseMethod
+                        onBuyOrder(order, finalMethod)
                         confirmingOrder = null
                     },
                     shape = RoundedCornerShape(12.dp),

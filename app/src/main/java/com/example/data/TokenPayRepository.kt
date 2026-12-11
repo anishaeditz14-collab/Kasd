@@ -357,6 +357,34 @@ class TokenPayRepository(
         dao.deleteOrder(id)
     }
 
+    suspend fun adminUpdateOrder(
+        order: MarketOrderEntity,
+        channel: String,
+        amountInr: Double,
+        rewardPercent: Double,
+        flatBonus: Double,
+        walletProvider: String,
+        isCompleted: Boolean
+    ) {
+        val reward = (amountInr * (rewardPercent / 100.0)) + flatBonus
+        val total = amountInr + reward
+        dao.updateOrder(
+            order.copy(
+                channel = channel,
+                amountInr = amountInr,
+                rewardPercent = rewardPercent,
+                flatBonus = flatBonus,
+                totalTokens = total,
+                walletProvider = walletProvider,
+                isCompleted = isCompleted
+            )
+        )
+    }
+
+    suspend fun adminToggleOrderStatus(order: MarketOrderEntity) {
+        dao.updateOrder(order.copy(isCompleted = !order.isCompleted))
+    }
+
     suspend fun adminResolveTicket(ticket: SupportTicketEntity) {
         dao.updateSupportTicket(ticket.copy(status = "Resolved"))
     }
@@ -384,6 +412,18 @@ class TokenPayRepository(
 
     suspend fun adminSetTokenBalance(newBalance: Double) {
         prefs.setTokenBalance(newBalance)
+    }
+
+    suspend fun adminUpdateReceiveUpiId(upiId: String) {
+        prefs.updateReceiveUpiId(upiId)
+    }
+
+    suspend fun saveAdminCredentials(adminId: String, password: String) {
+        prefs.saveAdminCredentials(adminId, password)
+    }
+
+    suspend fun verifyAdminCredentials(adminId: String, password: String): Boolean {
+        return prefs.verifyAdminCredentials(adminId, password)
     }
 
     private fun sampleOrders(): List<MarketOrderEntity> {
