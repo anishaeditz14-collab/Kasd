@@ -1,0 +1,22 @@
+<resources>
+    <string name="app_name">TokenPay</string>
+    <string name="tagline">HAVING YOU WITH ME.</string>
+    <string name="nav_home">Home</string>
+    <string name="nav_buy">Buy</string>
+    <string name="nav_upi">UPI</string>
+    <string name="nav_team">Team</string>
+    <string name="nav_mine">Mine</string>
+    <string name="login_phone_hint">Enter phone number</string>
+    <string name="login_password_hint">Enter password</string>
+    <string name="login_save_password">Save Password</string>
+    <string name="login_forgot_password">Forgot password</string>
+    <string name="login_button">Login</string>
+    <string name="login_privacy_prefix">Agree</string>
+    <string name="login_privacy_link">User Privacy Agreement</string>
+    <string name="local_mode_banner">On-device demo mode active (local wallet storage)</string>
+    <string name="support_cd">Customer Support</string>
+    <string name="avatar_cd">User Profile Avatar</string>
+    <string name="brand_logo_cd">TokenPay Brand Emblem</string>
+    <string name="promo_banner_cd">Promotional Announcement Banner</string>
+    <string name="wallet_bg_cd">Wallet Card Texture</string>
+</resources>

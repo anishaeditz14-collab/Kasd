@@ -1,0 +1,6 @@
+{
+  "name": "TokenPay",
+  "description": "A P2P buy/sell token marketplace and digital wallet Android app with UPI management, referral tracking, and order history.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
